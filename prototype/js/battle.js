@@ -9,40 +9,44 @@ const GRID_W = 8;
 const GRID_H = 6;
 
 function deployZone(side) {
-  return side === 'A' ? [0, 1] : [6, 7];
+  return side === 'A' ? [0, 1, 2] : [5, 6, 7];
 }
 
 function autoFormation(side, units) {
-  const cols = deployZone(side);
+  const lanes = side === 'A'
+    ? { front: 2, middle: 1, back: 0 }
+    : { front: 5, middle: 6, back: 7 };
   const rows = [2, 3, 1, 4, 0, 5];
   const melee = units.filter(u => u.range <= 1);
   const ranged = units.filter(u => u.range > 1);
-  const ordered = melee.concat(ranged);
 
-  ordered.forEach((u, i) => {
-    const back = i >= 6;
-    u.x = side === 'A' ? (back ? cols[1] : cols[0]) : (back ? cols[0] : cols[1]);
+  melee.forEach((u, i) => {
+    u.x = i < 3 ? lanes.front : lanes.middle;
     u.y = rows[i % rows.length];
+  });
+  ranged.forEach((u, i) => {
+    u.x = i < 3 ? lanes.back : lanes.middle;
+    u.y = rows[(melee.length + i) % rows.length];
   });
   return units;
 }
 
 /** 近战站前（靠中线），远程站后 */
 function smartFormation(side, units) {
-  const front = side === 'A' ? 1 : 6;
-  const back = side === 'A' ? 0 : 7;
+  const lanes = side === 'A'
+    ? { front: 2, middle: 1, back: 0 }
+    : { front: 5, middle: 6, back: 7 };
   const melee = units.filter(u => u.range <= 1).sort((a, b) => b.maxHp - a.maxHp);
   const ranged = units.filter(u => u.range > 1);
 
   const rows = [2, 3, 1, 4, 0, 5];
   melee.forEach((u, i) => {
-    u.x = i < 5 ? front : back;
+    u.x = i < 3 ? lanes.front : lanes.middle;
     u.y = rows[i % rows.length];
   });
   ranged.forEach((u, i) => {
-    const slot = melee.length + i;
-    u.x = slot < 5 ? front : back;
-    u.y = rows[slot % rows.length];
+    u.x = i < 3 ? lanes.back : lanes.middle;
+    u.y = rows[(melee.length + i) % rows.length];
   });
   return units;
 }
@@ -141,7 +145,7 @@ function snapshotAll(all) {
   return all.map(u => ({
     uid: u.uid, side: u.side, name: u.name, cls: u.cls, heroId: u.heroId || null,
     x: u.x, y: u.y, hp: Math.max(0, u.hp), maxHp: u.maxHp,
-    alive: u.alive, kind: u.kind, tier: u.tier || null
+    alive: u.alive, kind: u.kind, tier: u.tier || null, sprite: u.sprite || null
   }));
 }
 
@@ -297,6 +301,7 @@ function resolveRound(all, round, events, textLog) {
     events.push({
       t: 'attack', round, uid: h.attacker.uid, target: h.target.uid, dmg: h.dmg,
       counter: h.counter, skill: h.skill || null,
+      projectile: h.attacker.range > 1 ? (h.skill || h.attacker.cls === '法术' ? 'magic' : 'arrow') : null,
       x: h.target.x, y: h.target.y,
       died: !h.target.alive && lastHit.get(h.target) === h,
       simul: true

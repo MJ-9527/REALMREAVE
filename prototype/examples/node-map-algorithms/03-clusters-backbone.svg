@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" width="1000" height="760">
+<defs>
+  <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#19212a"/><stop offset="1" stop-color="#10151b"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#59482a" stop-opacity=".19"/><stop offset="1" stop-color="#182029" stop-opacity="0"/></radialGradient>
+  <filter id="shadow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>
+</defs>
+<rect width="1000" height="760" rx="24" fill="#131a21"/>
+<circle cx="500" cy="380" r="390" fill="url(#glow)"/>
+<path d="M38 91H962" stroke="#35414c" stroke-width="1"/>
+
+<text x="50.0" y="51.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="25" font-weight="650" text-anchor="start" fill="#edf1f4" >区域簇团 + 通道骨干</text>
+<text x="50.0" y="76.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="13" font-weight="400" text-anchor="start" fill="#96a4af" >节点先形成资源口袋，再用少数跨区通道连接，路线选择与遭遇点更集中。</text>
+<ellipse cx="275" cy="275" rx="106" ry="82" fill="#36514b" fill-opacity=".075" stroke="#5c8678" stroke-opacity=".22" stroke-dasharray="3 8"/>
+<text x="275.0" y="185.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="middle" fill="#77948a" >区域 1</text>
+<ellipse cx="500" cy="215" rx="106" ry="82" fill="#36514b" fill-opacity=".075" stroke="#5c8678" stroke-opacity=".22" stroke-dasharray="3 8"/>
+<text x="500.0" y="125.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="middle" fill="#77948a" >区域 2</text>
+<ellipse cx="725" cy="310" rx="106" ry="82" fill="#36514b" fill-opacity=".075" stroke="#5c8678" stroke-opacity=".22" stroke-dasharray="3 8"/>
+<text x="725.0" y="220.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="middle" fill="#77948a" >区域 3</text>
+<ellipse cx="630" cy="505" rx="106" ry="82" fill="#36514b" fill-opacity=".075" stroke="#5c8678" stroke-opacity=".22" stroke-dasharray="3 8"/>
+<text x="630.0" y="415.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="middle" fill="#77948a" >区域 4</text>
+<ellipse cx="360" cy="500" rx="106" ry="82" fill="#36514b" fill-opacity=".075" stroke="#5c8678" stroke-opacity=".22" stroke-dasharray="3 8"/>
+<text x="360.0" y="410.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="middle" fill="#77948a" >区域 5</text>
+<path d="M179.0,260.5 L195.0,308.0" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M179.0,260.5 L225.1,217.1" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M278.5,300.2 L195.0,308.0" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M278.5,300.2 L324.4,294.7" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M278.5,300.2 L283.8,241.8" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M225.1,217.1 L275.6,193.3" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M324.4,294.7 L283.8,241.8" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M324.4,294.7 L348.3,240.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M324.4,294.7 L304.2,452.1" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M283.8,241.8 L348.3,240.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M283.8,241.8 L275.6,193.3" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M348.3,240.6 L457.4,286.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M460.3,229.2 L520.7,224.7" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M460.3,229.2 L434.8,172.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M460.3,229.2 L457.4,286.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M520.7,224.7 L491.7,160.3" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M520.7,224.7 L568.8,222.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M520.7,224.7 L528.4,270.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M491.7,160.3 L434.8,172.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M491.7,160.3 L555.0,161.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M568.8,222.4 L528.4,270.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M568.8,222.4 L555.0,161.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M568.8,222.4 L662.1,296.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M528.4,270.6 L457.4,286.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M528.4,270.6 L618.6,439.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.18" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M662.1,296.4 L735.2,268.3" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M662.1,296.4 L724.1,319.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M662.1,296.4 L678.1,344.7" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M703.0,390.1 L766.6,361.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M703.0,390.1 L678.1,344.7" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M703.0,390.1 L692.3,456.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M735.2,268.3 L724.1,319.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M735.2,268.3 L818.3,272.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M724.1,319.5 L766.6,361.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M724.1,319.5 L678.1,344.7" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M799.2,320.9 L818.3,272.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M799.2,320.9 L766.6,361.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M643.3,484.6 L637.9,533.2" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M643.3,484.6 L618.6,439.5" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M643.3,484.6 L692.3,456.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M586.1,525.1 L637.9,533.2" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M586.1,525.1 L555.7,562.8" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M637.9,533.2 L699.8,566.2" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M637.9,533.2 L555.7,562.8" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M618.6,439.5 L692.3,456.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M710.1,519.5 L699.8,566.2" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M710.1,519.5 L692.3,456.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M555.7,562.8 L426.9,505.6" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M356.4,441.8 L406.5,447.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M356.4,441.8 L304.2,452.1" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M426.9,505.6 L406.5,447.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M426.9,505.6 L365.3,517.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M317.2,507.5 L260.8,485.8" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M317.2,507.5 L324.0,576.9" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M317.2,507.5 L365.3,517.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M317.2,507.5 L304.2,452.1" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M260.8,485.8 L304.2,452.1" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M324.0,576.9 L365.3,517.4" fill="none" stroke="#a4b2bc" stroke-opacity="0.3" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="179.0" cy="260.5" r="21" fill="#5fe0b0" opacity=".13" filter="url(#shadow)"/>
+<circle cx="179.0" cy="260.5" r="17" fill="#17212a" stroke="#5fe0b0" stroke-width="2"/>
+<text x="179.0" y="265.5" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#5fe0b0" >S</text>
+<circle cx="278.5" cy="300.2" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="278.5" cy="300.2" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="278.5" cy="300.2" r="2.7" fill="#68747f"/>
+<circle cx="195.0" cy="308.0" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="195.0" cy="308.0" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="195.0" cy="308.0" r="2.7" fill="#68747f"/>
+<circle cx="225.1" cy="217.1" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="225.1" cy="217.1" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="225.1" y="222.1" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="324.4" cy="294.7" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="324.4" cy="294.7" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="324.4" y="299.7" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="283.8" cy="241.8" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="283.8" cy="241.8" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="283.8" cy="241.8" r="2.7" fill="#68747f"/>
+<circle cx="348.3" cy="240.6" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="348.3" cy="240.6" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="348.3" cy="240.6" r="2.7" fill="#68747f"/>
+<circle cx="275.6" cy="193.3" r="19" fill="#ff8268" opacity=".13" filter="url(#shadow)"/>
+<circle cx="275.6" cy="193.3" r="15" fill="#17212a" stroke="#ff8268" stroke-width="2"/>
+<text x="275.6" y="198.3" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ff8268" >!</text>
+<circle cx="460.3" cy="229.2" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="460.3" cy="229.2" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="460.3" cy="229.2" r="2.7" fill="#68747f"/>
+<circle cx="520.7" cy="224.7" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="520.7" cy="224.7" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="520.7" cy="224.7" r="2.7" fill="#68747f"/>
+<circle cx="491.7" cy="160.3" r="21" fill="#5fe0b0" opacity=".13" filter="url(#shadow)"/>
+<circle cx="491.7" cy="160.3" r="17" fill="#17212a" stroke="#5fe0b0" stroke-width="2"/>
+<text x="491.7" y="165.3" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#5fe0b0" >S</text>
+<circle cx="568.8" cy="222.4" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="568.8" cy="222.4" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="568.8" y="227.4" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="528.4" cy="270.6" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="528.4" cy="270.6" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="528.4" cy="270.6" r="2.7" fill="#68747f"/>
+<circle cx="434.8" cy="172.4" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="434.8" cy="172.4" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="434.8" cy="172.4" r="2.7" fill="#68747f"/>
+<circle cx="555.0" cy="161.9" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="555.0" cy="161.9" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="555.0" y="166.9" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="457.4" cy="286.6" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="457.4" cy="286.6" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="457.4" y="291.6" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="662.1" cy="296.4" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="662.1" cy="296.4" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="662.1" y="301.4" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="703.0" cy="390.1" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="703.0" cy="390.1" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="703.0" y="395.1" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="735.2" cy="268.3" r="21" fill="#b8ef83" opacity=".13" filter="url(#shadow)"/>
+<circle cx="735.2" cy="268.3" r="17" fill="#17212a" stroke="#b8ef83" stroke-width="2"/>
+<text x="735.2" y="273.3" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#b8ef83" >E</text>
+<circle cx="724.1" cy="319.5" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="724.1" cy="319.5" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="724.1" cy="319.5" r="2.7" fill="#68747f"/>
+<circle cx="799.2" cy="320.9" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="799.2" cy="320.9" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="799.2" cy="320.9" r="2.7" fill="#68747f"/>
+<circle cx="818.3" cy="272.5" r="21" fill="#5fe0b0" opacity=".13" filter="url(#shadow)"/>
+<circle cx="818.3" cy="272.5" r="17" fill="#17212a" stroke="#5fe0b0" stroke-width="2"/>
+<text x="818.3" y="277.5" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#5fe0b0" >S</text>
+<circle cx="766.6" cy="361.4" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="766.6" cy="361.4" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="766.6" y="366.4" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="678.1" cy="344.7" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="678.1" cy="344.7" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="678.1" cy="344.7" r="2.7" fill="#68747f"/>
+<circle cx="643.3" cy="484.6" r="19" fill="#ff8268" opacity=".13" filter="url(#shadow)"/>
+<circle cx="643.3" cy="484.6" r="15" fill="#17212a" stroke="#ff8268" stroke-width="2"/>
+<text x="643.3" y="489.6" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ff8268" >!</text>
+<circle cx="586.1" cy="525.1" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="586.1" cy="525.1" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="586.1" cy="525.1" r="2.7" fill="#68747f"/>
+<circle cx="637.9" cy="533.2" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="637.9" cy="533.2" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="637.9" cy="533.2" r="2.7" fill="#68747f"/>
+<circle cx="618.6" cy="439.5" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="618.6" cy="439.5" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="618.6" y="444.5" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="710.1" cy="519.5" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="710.1" cy="519.5" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="710.1" y="524.5" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="699.8" cy="566.2" r="21" fill="#5fe0b0" opacity=".13" filter="url(#shadow)"/>
+<circle cx="699.8" cy="566.2" r="17" fill="#17212a" stroke="#5fe0b0" stroke-width="2"/>
+<text x="699.8" y="571.2" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#5fe0b0" >S</text>
+<circle cx="692.3" cy="456.9" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="692.3" cy="456.9" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="692.3" y="461.9" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="555.7" cy="562.8" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="555.7" cy="562.8" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="555.7" cy="562.8" r="2.7" fill="#68747f"/>
+<circle cx="356.4" cy="441.8" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="356.4" cy="441.8" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="356.4" cy="441.8" r="2.7" fill="#68747f"/>
+<circle cx="426.9" cy="505.6" r="18" fill="#57c8aa" opacity=".13" filter="url(#shadow)"/>
+<circle cx="426.9" cy="505.6" r="14" fill="#17212a" stroke="#57c8aa" stroke-width="2"/>
+<text x="426.9" y="510.6" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<circle cx="406.5" cy="447.9" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="406.5" cy="447.9" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="406.5" y="452.9" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="317.2" cy="507.5" r="19" fill="#73b8ff" opacity=".13" filter="url(#shadow)"/>
+<circle cx="317.2" cy="507.5" r="15" fill="#17212a" stroke="#73b8ff" stroke-width="2"/>
+<text x="317.2" y="512.5" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<circle cx="260.8" cy="485.8" r="21" fill="#b8ef83" opacity=".13" filter="url(#shadow)"/>
+<circle cx="260.8" cy="485.8" r="17" fill="#17212a" stroke="#b8ef83" stroke-width="2"/>
+<text x="260.8" y="490.8" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#b8ef83" >E</text>
+<circle cx="324.0" cy="576.9" r="14" fill="#68747f" opacity=".13" filter="url(#shadow)"/>
+<circle cx="324.0" cy="576.9" r="10" fill="#17212a" stroke="#68747f" stroke-width="2"/>
+<circle cx="324.0" cy="576.9" r="2.7" fill="#68747f"/>
+<circle cx="365.3" cy="517.4" r="19" fill="#ff8268" opacity=".13" filter="url(#shadow)"/>
+<circle cx="365.3" cy="517.4" r="15" fill="#17212a" stroke="#ff8268" stroke-width="2"/>
+<text x="365.3" y="522.4" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ff8268" >!</text>
+<circle cx="304.2" cy="452.1" r="19" fill="#ff8268" opacity=".13" filter="url(#shadow)"/>
+<circle cx="304.2" cy="452.1" r="15" fill="#17212a" stroke="#ff8268" stroke-width="2"/>
+<text x="304.2" y="457.1" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="700" text-anchor="middle" fill="#ff8268" >!</text>
+<path d="M38 665H962" stroke="#35414c" stroke-width="1"/>
+<circle cx="62" cy="700" r="11" fill="#17212a" stroke="#5fe0b0" stroke-width="1.5"/>
+<text x="62.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#5fe0b0" >S</text>
+<text x="80.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >出生点</text>
+<circle cx="212" cy="700" r="11" fill="#17212a" stroke="#b8ef83" stroke-width="1.5"/>
+<text x="212.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#b8ef83" >E</text>
+<text x="230.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >出口</text>
+<circle cx="362" cy="700" r="11" fill="#17212a" stroke="#ff8268" stroke-width="1.5"/>
+<text x="362.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#ff8268" >!</text>
+<text x="380.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >怪物</text>
+<circle cx="512" cy="700" r="11" fill="#17212a" stroke="#73b8ff" stroke-width="1.5"/>
+<text x="512.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#73b8ff" >◆</text>
+<text x="530.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >高阶物资</text>
+<circle cx="662" cy="700" r="11" fill="#17212a" stroke="#57c8aa" stroke-width="1.5"/>
+<text x="662.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="10" font-weight="700" text-anchor="middle" fill="#57c8aa" >+</text>
+<text x="680.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >普通物资</text>
+<circle cx="812" cy="700" r="11" fill="#17212a" stroke="#68747f" stroke-width="1.5"/>
+<circle cx="812" cy="700" r="2" fill="#68747f"/>
+<text x="830.0" y="704.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="12" font-weight="400" text-anchor="start" fill="#aab5bd" >普通节点</text>
+<text x="950.0" y="735.0" font-family="Segoe UI, Noto Sans CJK SC, sans-serif" font-size="11" font-weight="400" text-anchor="end" fill="#66737d" >40 nodes · 58 links · seed 20261103</text>
+</svg>

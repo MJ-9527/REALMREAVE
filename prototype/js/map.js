@@ -1,45 +1,81 @@
 'use strict';
 
 /* ============================================================
-   地图生成：三层拓扑图
-   - 节点数量更多（约 40 个）
-   - 位置带随机扰动，不再是规则同心圆
-   - 连线按「最小生成树 + 随机长边」生成，相邻节点不一定互通
+   地图生成：三层固定拓扑图
+   - 各地形使用独立的固定坐标、节点类型和连线配置
+   - 同一地形每次开局复用相同节点图
+   - 物资库存仍会在每轮开始时刷新
    ============================================================ */
 
 const MAP_W = 1000;
 const MAP_H = 700;
 const CENTER = { x: MAP_W / 2, y: MAP_H / 2 };
 
-// 每地形一套结构参数：环半径 / 节点数 / 纵向压扁 / 怪物与物资配比
+// 超出常规相邻距离的连线不再画成道路，改为两端配对的传送门
+const PORTAL_MIN_DIST = 170;
+function isPortalEdge(a, b) {
+  return Math.hypot(a.x - b.x, a.y - b.y) >= PORTAL_MIN_DIST;
+}
+
+// 每地形一套节点坐标与物资分布参数
 const ENV_MAP_PROFILE = {
   '森林': {
     radius: [100, 215, 330], count: [6, 13, 25], squash: 0.86,
     coreMonster: 1, midMonsters: 2, midHigh: 0.32, midRes: 0.38,
-    restRes: 0.40, extraEdge: 0.10, exitSpread: 170
+    restRes: 0.40, extraEdge: 0.10
   },
   '冰原': {
     radius: [96, 205, 320], count: [5, 11, 18], squash: 0.70,
     coreMonster: 2, midMonsters: 1, midHigh: 0.40, midRes: 0.27,
-    restRes: 0.30, extraEdge: 0.08, exitSpread: 150
+    restRes: 0.30, extraEdge: 0.08
   },
   '平原': {
     radius: [112, 232, 342], count: [6, 15, 23], squash: 0.90,
     coreMonster: 1, midMonsters: 2, midHigh: 0.26, midRes: 0.42,
-    restRes: 0.45, extraEdge: 0.14, exitSpread: 180
+    restRes: 0.45, extraEdge: 0.14
   },
   '沙漠': {
     radius: [104, 220, 336], count: [7, 16, 17], squash: 0.76,
     coreMonster: 1, midMonsters: 2, midHigh: 0.34, midRes: 0.34,
-    restRes: 0.34, extraEdge: 0.10, exitSpread: 170
+    restRes: 0.34, extraEdge: 0.10
   },
   '火山': {
     radius: [92, 196, 316], count: [8, 12, 16], squash: 0.66,
     coreMonster: 2, midMonsters: 2, midHigh: 0.42, midRes: 0.25,
-    restRes: 0.28, extraEdge: 0.06, exitSpread: 160
+    restRes: 0.28, extraEdge: 0.06
   }
 };
 const DEFAULT_ENV_PROFILE = ENV_MAP_PROFILE['森林'];
+
+// 首版固定布局参数：调整这些值即可手工迭代各地形的形状。
+// 地形坐标各自独立；地图连线沿用环内生成树、少量额外边和相邻环最近点连接。
+const ENV_FIXED_LAYOUTS = {
+  '森林': {
+    phase: [0.08, 0.20, -0.10], angleWave: [0.05, 0.12, 0.08], radiusWave: [0.04, 0.08, 0.09],
+    frequency: [1, 2, 3], radiusScale: [1.04, 1.00, 1.03], squash: 0.86, shift: [-20, 8],
+    spawnIndices: [0, 6, 12, 18], exitIndices: [3, 15], typeSeed: [2, 3]
+  },
+  '冰原': {
+    phase: [0.34, -0.18, 0.06], angleWave: [0.08, 0.05, 0.04], radiusWave: [0.03, 0.04, 0.05],
+    frequency: [2, 3, 2], radiusScale: [1.08, 0.98, 1.00], squash: 0.58, shift: [0, -6],
+    spawnIndices: [0, 4, 9, 13], exitIndices: [2, 11], typeSeed: [3, 2]
+  },
+  '平原': {
+    phase: [-0.05, 0.12, 0.02], angleWave: [0.03, 0.05, 0.03], radiusWave: [0.02, 0.04, 0.03],
+    frequency: [1, 3, 2], radiusScale: [0.96, 1.02, 1.00], squash: 0.96, shift: [0, 0],
+    spawnIndices: [0, 6, 12, 18], exitIndices: [3, 15], typeSeed: [4, 3]
+  },
+  '沙漠': {
+    phase: [0.18, -0.08, 0.24], angleWave: [0.14, 0.18, 0.08], radiusWave: [0.08, 0.13, 0.06],
+    frequency: [2, 1, 4], radiusScale: [0.90, 1.04, 1.00], squash: 0.74, shift: [22, 4],
+    spawnIndices: [0, 4, 8, 12], exitIndices: [2, 10], typeSeed: [1, 4]
+  },
+  '火山': {
+    phase: [-0.22, 0.14, -0.06], angleWave: [0.16, 0.10, 0.15], radiusWave: [0.06, 0.09, 0.11],
+    frequency: [3, 2, 5], radiusScale: [1.38, 1.10, 1.00], squash: 0.62, shift: [0, 12],
+    spawnIndices: [0, 4, 8, 12], exitIndices: [2, 10], typeSeed: [3, 5]
+  }
+};
 
 let nodeSeq = 0;
 
@@ -62,6 +98,78 @@ function connect(a, b) {
   if (!a || !b || a === b) return;
   if (!a.neighbors.includes(b.id)) a.neighbors.push(b.id);
   if (!b.neighbors.includes(a.id)) b.neighbors.push(a.id);
+}
+
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return function () {
+    state += 0x6D2B79F5;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** 保留首版环内随机生成树与少量随机额外边，但按地形固定随机种子。 */
+function buildFixedRingTree(nodes, extraRate, random) {
+  if (nodes.length < 2) return;
+  const visited = new Set([nodes[Math.floor(random() * nodes.length)].id]);
+
+  while (visited.size < nodes.length) {
+    let best = null, bestScore = Infinity;
+    for (const node of nodes) {
+      if (visited.has(node.id)) continue;
+      let nearest = Infinity;
+      for (const linked of nodes) {
+        if (visited.has(linked.id)) nearest = Math.min(nearest, dist2(node, linked));
+      }
+      const score = nearest * (0.65 + random() * 0.7);
+      if (score < bestScore) { bestScore = score; best = node; }
+    }
+    if (!best) break;
+
+    let from = null, nearest = Infinity;
+    for (const node of nodes) {
+      if (!visited.has(node.id)) continue;
+      const distance = dist2(best, node);
+      if (distance < nearest) { nearest = distance; from = node; }
+    }
+    if (!from) break;
+    connect(best, from);
+    visited.add(best.id);
+  }
+
+  const extra = Math.round(nodes.length * (extraRate == null ? 0.1 : extraRate));
+  for (let i = 0; i < extra; i++) {
+    const a = nodes[Math.floor(random() * nodes.length)];
+    const b = nodes[Math.floor(random() * nodes.length)];
+    if (a !== b && !a.neighbors.includes(b.id)) connect(a, b);
+  }
+}
+
+/** 首版跨层模式：外围连最近中层，中层连最近核心层。 */
+function buildFixedConnections(rings, profile, layout, env) {
+  const [core, mid, outer] = rings;
+  const envSeed = Math.max(0, ENVS.indexOf(env)) + 1;
+  rings.forEach((ring, index) => {
+    buildFixedRingTree(ring, profile.extraEdge, seededRandom(envSeed * 100 + index * 17));
+  });
+  for (const node of outer) {
+    const nearest = mid.reduce((best, candidate) => dist2(candidate, node) < dist2(best, node) ? candidate : best, mid[0]);
+    connect(node, nearest);
+  }
+  for (const node of mid) {
+    const nearest = core.reduce((best, candidate) => dist2(candidate, node) < dist2(best, node) ? candidate : best, core[0]);
+    connect(node, nearest);
+  }
+
+  const spawns = layout.spawnIndices.map(index => outer[index]);
+  const exits = layout.exitIndices.map(index => outer[index]);
+  const spawnIds = new Set(spawns.map(node => node.id));
+  const exitAvoidIds = new Set(spawns.concat(exits).map(node => node.id));
+  for (const spawn of spawns) ensureBranching(spawn, outer, spawnIds);
+  for (const exit of exits) ensureBranching(exit, outer, exitAvoidIds);
 }
 
 function randFloat(a, b) { return a + Math.random() * (b - a); }
@@ -251,128 +359,100 @@ function pickSpawnSet(outer, all) {
   return picks;
 }
 
-/**
- * 生成一张图
- * @param {string} env 环境名
- */
+function gcd(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return Math.abs(a);
+}
+
+function fixedIndexOrder(length, offset, requestedStep) {
+  if (length <= 1) return Array.from({ length }, (_, i) => i);
+  let step = requestedStep % length || 1;
+  while (gcd(step, length) !== 1) step++;
+  return Array.from({ length }, (_, i) => i)
+    .sort((a, b) => ((a * step + offset) % length) - ((b * step + offset) % length));
+}
+
+function fixedRing(env, ring, count, profile, layout) {
+  const points = [];
+  const envIndex = Math.max(0, ENVS.indexOf(env));
+  for (let i = 0; i < count; i++) {
+    const phase = layout.phase[ring];
+    const freq = layout.frequency[ring];
+    const angle = Math.PI * 2 * i / count + phase
+      + Math.sin((i + 1) * freq + phase) * layout.angleWave[ring];
+    const radius = profile.radius[ring] * layout.radiusScale[ring]
+      * (1 + Math.cos((i + envIndex + 1) * (freq + 1)) * layout.radiusWave[ring]);
+    const node = createNode(ring,
+      CENTER.x + layout.shift[0] + Math.cos(angle) * radius,
+      CENTER.y + layout.shift[1] + Math.sin(angle) * radius * layout.squash);
+    node.id = `map${envIndex}-r${ring}-n${i}`;
+    points.push(node);
+  }
+  return points;
+}
+
+function applyFixedTypes(nodes, types) {
+  for (let i = 0; i < nodes.length; i++) setNodeType(nodes[i], types[i] || 'normal');
+}
+
+/** 每种地形均由固定布局模板构造；只有每轮物资库存仍随机刷新。 */
 function generateMap(env) {
-  const pf = ENV_MAP_PROFILE[env] || DEFAULT_ENV_PROFILE;
-  const rings = [];
-  const placed = [];
-  for (let r = 0; r < 3; r++) {
-    rings.push(placeRing(r, pf.count[r], pf.radius[r], placed, pf.squash));
-  }
-
-  rings.forEach(ring => buildRingTree(ring, pf.extraEdge));
-
-  // 跨环连线：每个节点接到内层最近的节点
-  const core = rings[0];
-  const mid = rings[1];
-  const outer = rings[2];
-
-  for (const o of outer) {
-    const sorted = mid.slice().sort((a, b) => dist2(a, o) - dist2(b, o));
-    connect(o, sorted[0]);
-  }
-  for (const m of mid) {
-    const sorted = core.slice().sort((a, b) => dist2(a, m) - dist2(b, m));
-    connect(m, sorted[0]);
-  }
-
+  const profile = ENV_MAP_PROFILE[env] || DEFAULT_ENV_PROFILE;
+  const layout = ENV_FIXED_LAYOUTS[env] || ENV_FIXED_LAYOUTS['森林'];
+  const rings = profile.count.map((count, ring) => fixedRing(env, ring, count, profile, layout));
+  const [core, mid, outer] = rings;
+  const spawns = layout.spawnIndices.map(index => outer[index]);
+  const exits = layout.exitIndices.map(index => outer[index]);
+  const spawnIds = new Set(spawns.map(node => node.id));
+  const exitIds = new Set(exits.map(node => node.id));
   const all = rings.flat();
+  buildFixedConnections(rings, profile, layout, env);
 
-  // ---- 节点类型分配 ----
-  const setType = setNodeType;
-
-  // 核心区：宝藏 + 怪物 + 高级物资
-  const corePlan = ['treasure'];
-  for (let i = 0; i < pf.coreMonster; i++) corePlan.push('monster');
-  while (corePlan.length < core.length) corePlan.push('highRes');
-  shuffle(corePlan).forEach((k, i) => setType(core[i], k));
-
-  // 中间层：普通物资为主 + 少量高级 + 怪物
-  const midPlan = [];
-  for (let i = 0; i < pf.midMonsters; i++) midPlan.push('monster');
-  const midHigh = Math.max(2, Math.round(mid.length * pf.midHigh));
-  for (let i = 0; i < midHigh; i++) midPlan.push('highRes');
-  const midRes = Math.round(mid.length * pf.midRes);
-  for (let i = 0; i < midRes; i++) midPlan.push('normalRes');
-  while (midPlan.length < mid.length) midPlan.push('normal');
-  shuffle(midPlan).forEach((k, i) => setType(mid[i], k));
-
-  // 外围：多个出生点 + 出口候选 + 普通/普通物资
-  const outerOrder = shuffle(outer);
-  const spawns = pickSpawnSet(outer, all);
-  const spawnSet = new Set(spawns.map(n => n.id));
-
-  // 先补齐出生点的第二条路（不互相直连），再算距离，出口才有准确依据
-  spawns.forEach(n => ensureBranching(n, outer, spawnSet));
-
-  // 出口要对每一个出生点都足够远
-  const spawnDist = {};
-  for (const s of spawns) {
-    const d = bfsDistances(all, s.id);
-    for (const n of outer) {
-      const cur = spawnDist[n.id] == null ? Infinity : spawnDist[n.id];
-      const nd = d[n.id] == null ? Infinity : d[n.id];
-      spawnDist[n.id] = Math.min(cur, nd);
-    }
+  // 核心区：固定宝藏与怪物，其余为高级物资。
+  const coreTypes = Array(core.length).fill('highRes');
+  const coreOrder = fixedIndexOrder(core.length, layout.typeSeed[0], layout.typeSeed[1]);
+  coreTypes[0] = 'treasure';
+  let monsterCount = 0;
+  for (const index of coreOrder) {
+    if (index === 0 || monsterCount >= profile.coreMonster) continue;
+    coreTypes[index] = 'monster';
+    monsterCount++;
   }
-  const exitDist = n => (spawnDist[n.id] == null ? Infinity : spawnDist[n.id]);
+  applyFixedTypes(core, coreTypes);
 
-  const others = outer.filter(n => !spawnSet.has(n.id));
-  // 出口补边后仍不会离出生点太近：自身 ≥3 步，且所有邻居离出生点 ≥2 步
-  const branchSafe = n => exitDist(n) >= 3 && n.neighbors.every(m => exitDist(m) >= 2);
-  const byExitDist = (a, b) => exitDist(b) - exitDist(a);
-  const safePool = others.filter(branchSafe).sort(byExitDist);
-  const exitPool = safePool.concat(
-    others.filter(n => !branchSafe(n)).sort(byExitDist));
+  // 中间层：各地形固定怪物、高级物资与普通物资分布。
+  const midTypes = Array(mid.length).fill('normal');
+  const midOrder = fixedIndexOrder(mid.length, layout.typeSeed[0], layout.typeSeed[1]);
+  const midHigh = Math.max(2, Math.round(mid.length * profile.midHigh));
+  const midRes = Math.round(mid.length * profile.midRes);
+  let cursor = 0;
+  for (let i = 0; i < profile.midMonsters; i++) midTypes[midOrder[cursor++]] = 'monster';
+  for (let i = 0; i < midHigh; i++) midTypes[midOrder[cursor++]] = 'highRes';
+  for (let i = 0; i < midRes && cursor < midOrder.length; i++) midTypes[midOrder[cursor++]] = 'normalRes';
+  applyFixedTypes(mid, midTypes);
 
-  // 固定生成 2 个出口候选：优先离出生点足够远的，再尽量彼此拉开
-  const exits = [];
-  if (exitPool[0]) exits.push(exitPool[0]);
-  const farExit = safePool.find(n =>
-    n.id !== exits[0].id && dist2(n, exits[0]) > pf.exitSpread * pf.exitSpread);
-  if (farExit) exits.push(farExit);
-  else if (exitPool[1]) exits.push(exitPool[1]);
-  if (exits.length < 2) {
-    const spare = others.filter(n => !exits.some(e => e.id === n.id))
-      .sort((a, b) => exitDist(b) - exitDist(a));
-    if (spare[0]) exits.push(spare[0]);
+  // 外围出生点和出口候选固定；其余节点按地形配置布置普通物资点。
+  for (const node of spawns) setNodeType(node, 'start');
+  for (const node of exits) setNodeType(node, 'normal');
+  const outerRest = outer.filter(node => !spawnIds.has(node.id) && !exitIds.has(node.id));
+  const outerOrder = fixedIndexOrder(outerRest.length, layout.typeSeed[1], layout.typeSeed[0]);
+  const resourceCount = Math.round(outerRest.length * profile.restRes);
+  for (let i = 0; i < outerRest.length; i++) {
+    setNodeType(outerRest[outerOrder[i]], i < resourceCount ? 'normalRes' : 'normal');
   }
 
-  spawns.forEach(n => setType(n, 'start'));
-
-  const exitSet = new Set(exits.map(n => n.id));
-  const rest = outerOrder.filter(n =>
-    !spawnSet.has(n.id) && !exitSet.has(n.id));
-  const restPlan = [];
-  const restRes = Math.round(rest.length * pf.restRes);
-  for (let i = 0; i < restRes; i++) restPlan.push('normalRes');
-  while (restPlan.length < rest.length) restPlan.push('normal');
-  shuffle(restPlan).forEach((k, i) => setType(rest[i], k));
-
-  // ---- 可见性 ----
-  for (const n of all) {
-    // 外围全可见；中层灰问号；核心金问号永不揭示
-    n.revealed = n.ring === 2;
-  }
-
-  // 出口也至少两条路；补边不得把出生点/出口彼此直连，避免开局就贴脸
-  const spawnExitIds = new Set(spawns.concat(exits).map(n => n.id));
-  exits.forEach(n => ensureBranching(n, outer, spawnExitIds));
-
+  for (const node of all) node.revealed = node.ring === 2;
   const map = {
     env,
-    profile: pf,
+    profile,
     nodes: all,
     byId: {},
-    startIds: spawns.map(n => n.id),
-    exitCandidates: exits.map(n => n.id),
+    startIds: spawns.map(node => node.id),
+    exitCandidates: exits.map(node => node.id),
     exitIds: [],
     rings
   };
-  for (const n of all) map.byId[n.id] = n;
+  for (const node of all) map.byId[node.id] = node;
 
   refreshMapStock(map);
   return map;
@@ -415,18 +495,19 @@ function revealAround(map, nodeId, radius = 1) {
   }
 }
 
-/** 寻宝图：找当前地图最高价值物资所在节点（不含宝藏点） */
-function findBestLoot(map) {
-  let best = -1;
-  const result = [];
+/** 寻宝图：按总价值标记前 N 个非宝藏物资点，截止名次并列时全部显示。 */
+const TREASURE_MAP_TARGET_COUNT = 10;
+
+function findBestLoot(map, limit = TREASURE_MAP_TARGET_COUNT) {
+  const ranked = [];
   for (const n of map.nodes) {
-    if (n.kind === 'treasure') continue;
-    if (n.looted) continue;
-    if (!n.stock || !n.stock.length) continue;
-    let v = 0;
-    for (const it of n.stock) v += QMAP[it.q].value;
-    if (v > best) { best = v; result.length = 0; result.push(n); }
-    else if (v === best) result.push(n);
+    if (n.kind === 'treasure' || n.looted || !n.stock || !n.stock.length) continue;
+    const value = n.stock.reduce((sum, item) => sum + QMAP[item.q].value, 0);
+    ranked.push({ node: n, value });
   }
-  return { value: best, nodes: result };
+  ranked.sort((a, b) => b.value - a.value || a.node.id.localeCompare(b.node.id));
+  if (!ranked.length) return { value: -1, nodes: [] };
+  const cutoff = ranked[Math.min(limit, ranked.length) - 1].value;
+  const nodes = ranked.filter(item => item.value >= cutoff).map(item => item.node);
+  return { value: ranked[0].value, cutoff, nodes };
 }

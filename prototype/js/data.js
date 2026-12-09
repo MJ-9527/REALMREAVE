@@ -80,13 +80,20 @@ function aptitudeMod(cls, eq) {
 
 const ENVS = ['森林', '冰原', '平原', '沙漠', '火山'];
 
-const ENV_MATERIALS = {
-  '森林': ['硬木', '兽筋'],
-  '冰原': ['兽筋', '秘银'],
-  '平原': ['铁锭', '皮革'],
-  '沙漠': ['皮革', '魔晶'],
-  '火山': ['铁锭', '魔晶']
+// 每种环境都可能产出全部六种物资；权重总和为 100，方便后续扩展环境特殊分支。
+const ENV_MATERIAL_WEIGHTS = {
+  '森林': [['铁锭', 10], ['皮革', 10], ['硬木', 30], ['兽筋', 25], ['魔晶', 15], ['秘银', 10]],
+  '冰原': [['铁锭', 10], ['皮革', 10], ['硬木', 10], ['兽筋', 30], ['魔晶', 10], ['秘银', 30]],
+  '平原': [['铁锭', 30], ['皮革', 30], ['硬木', 10], ['兽筋', 10], ['魔晶', 10], ['秘银', 10]],
+  '沙漠': [['铁锭', 10], ['皮革', 30], ['硬木', 10], ['兽筋', 10], ['魔晶', 30], ['秘银', 10]],
+  '火山': [['铁锭', 30], ['皮革', 10], ['硬木', 10], ['兽筋', 10], ['魔晶', 30], ['秘银', 10]]
 };
+
+function materialWeightFor(env, name) {
+  const entry = (ENV_MATERIAL_WEIGHTS[env] || ENV_MATERIAL_WEIGHTS['森林'])
+    .find(([material]) => material === name);
+  return entry ? entry[1] : 0;
+}
 
 const ENV_COLOR = {
   '森林': '#2f6b45',
@@ -99,12 +106,22 @@ const ENV_COLOR = {
 const ENV_TRAIT = {
   '森林': '外圈密集 · 岔路多',
   '冰原': '节点稀疏 · 核心怪多',
-  '平原': '场地开阔 · 物资均衡',
+  '平原': '场地开阔 · 路线均衡',
   '沙漠': '中层厚实 · 外圈单薄',
   '火山': '核心庞大 · 外圈收缩'
 };
 
 const MATERIAL_NAMES = ['铁锭', '皮革', '硬木', '兽筋', '魔晶', '秘银'];
+
+// 现有六类可收集物资在 items 资源包中的图标编号。
+const MATERIAL_ICON_FILE = {
+  '铁锭': 'assets/items/item566.png',
+  '皮革': 'assets/items/item625.png',
+  '硬木': 'assets/items/item513.png',
+  '兽筋': 'assets/items/item572.png',
+  '魔晶': 'assets/items/item553.png',
+  '秘银': 'assets/items/item568.png'
+};
 
 /* ---------------- 节点类型 ---------------- */
 
@@ -224,9 +241,9 @@ const TRINKETS = ['护符', '戒指', '披风'];
 /* ---------------- 局外装备 ---------------- */
 
 const META_GEAR = [
-  { id: 'supply',  name: '物资箱',   desc: '行动点 +2（10 → 12）' },
-  { id: 'cloak',   name: '隐秘斗篷', desc: '前 2 轮且未交战前，地图上不显示你的职业' },
-  { id: 'map',     name: '寻宝图',   desc: '开局显示当前地图最高价值物资的节点位置与品质色（不含宝藏点）' }
+  { id: 'supply',  category: 'general', name: '物资箱',   desc: '行动点 +2（12 → 14）' },
+  { id: 'cloak',   category: 'general', name: '隐秘斗篷', desc: '前 2 轮且未交战前，地图上不显示你的职业' },
+  { id: 'map',     category: 'general', name: '寻宝图',   desc: '标记当前地图价值最高的 10 个非宝藏物资节点及其品质；并列节点也会标记' }
 ];
 
 /* ---------------- 商店品质分布 ---------------- */
@@ -251,6 +268,9 @@ const BASE_MATERIALS = ['铁锭', '皮革', '硬木', '兽筋'];
 
 // 材料单价（必须高于 70% 回收价，避免买入再卖出套利）
 const MAT_PRICE = { white: 2, blue: 4, purple: 6 };
+
+// 每家店为两种基础材料提供有限库存，刷新后恢复数量。
+const MAT_STOCK = { white: 5, blue: 3, purple: 1 };
 
 /* ---------------- 工具 ---------------- */
 
@@ -280,8 +300,8 @@ function rollDropCount(nodeType) {
 }
 
 function rollMaterial(nodeType, env) {
-  const pool = ENV_MATERIALS[env] || MATERIAL_NAMES;
-  const n = pool[randInt(0, pool.length - 1)];
+  const distribution = ENV_MATERIAL_WEIGHTS[env] || ENV_MATERIAL_WEIGHTS['森林'];
+  const n = pickWeighted(distribution);
   return { n, q: rollQuality(nodeType) };
 }
 

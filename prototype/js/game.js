@@ -15,11 +15,21 @@ const RENDER_SIDE = 2;
 const RENDER_ACTIONBAR = 4;
 const RENDER_MAP = 8;
 const RENDER_ALL = RENDER_TOP | RENDER_SIDE | RENDER_ACTIONBAR | RENDER_MAP;
+const PROFILE_STORAGE_KEY = 'realmreave.profile.v2';
+const LEGACY_PROFILE_STORAGE_KEY = 'realmreave.profile.v1';
+const PROFILE_VERSION = 2;
 let queuedRenderFlags = 0;
 let renderFrameId = 0;
 let mapFxTimer = null;
 
 const G = {
+  screen: 'menu',
+  lobbyTab: 'match',
+  shopReturnTab: 'match',
+  profile: null,
+  profileStorageAvailable: true,
+  profileMessage: '',
+  matchWinRecorded: false,
   phase: 'title',
   round: 1,
   maps: [],
@@ -27,7 +37,6 @@ const G = {
   players: [],
   me: null,
   selHero: null,
-  selGear: ['supply', 'map'],
   logs: [],
   tour: null,
   champion: null,
@@ -37,6 +46,7 @@ const G = {
   shop: null,
   shopOpts: null,
   shopLeft: 0,
+  shopRefreshUsedRounds: [],
   shopTimer: null,
   equipPick: null,
   pendingFoe: null,
@@ -47,6 +57,42 @@ const G = {
   decision: null,
   form: null
 };
+
+let matchGeneration = 0;
+const pendingMatchTimeouts = new Set();
+const pendingMatchFrames = new Set();
+
+function cancelMatchCallbacks() {
+  matchGeneration++;
+  for (const id of pendingMatchTimeouts) clearTimeout(id);
+  for (const id of pendingMatchFrames) cancelAnimationFrame(id);
+  pendingMatchTimeouts.clear();
+  pendingMatchFrames.clear();
+}
+
+function scheduleMatchTimeout(callback, delay) {
+  const generation = matchGeneration;
+  let id = null;
+  id = setTimeout(() => {
+    pendingMatchTimeouts.delete(id);
+    if (generation !== matchGeneration || G.screen !== 'match') return;
+    callback();
+  }, delay);
+  pendingMatchTimeouts.add(id);
+  return id;
+}
+
+function scheduleMatchFrame(callback) {
+  const generation = matchGeneration;
+  let id = null;
+  id = requestAnimationFrame(time => {
+    pendingMatchFrames.delete(id);
+    if (generation !== matchGeneration || G.screen !== 'match') return;
+    callback(time);
+  });
+  pendingMatchFrames.add(id);
+  return id;
+}
 
 /* 规划制规则：每个规划周期最多规划 3 步，限时 10 秒，然后全体同时移动 */
 const TURN_STEPS = 3;
@@ -88,6 +134,484 @@ function hideOverlay() {
   $('overlay').classList.add('hidden');
 }
 
+function defaultProfile() {
+  return {
+    version: PROFILE_VERSION,
+    unlockedMetaGear: [],
+    heroMetaGear: Object.fromEntries(HEROES.map(hero => [hero.id, null])),
+    stats: { evacuations: 0, winningHeroIds: [], foundLegendaryMaterial: false },
+    lastHeroId: null
+  };
+}
+
+function unlockedMetaGearFor(profile) {
+  const unlocked = [];
+  if (profile.stats.evacuations >= 10) unlocked.push('supply');
+  if (profile.stats.winningHeroIds.length >= 5) unlocked.push('cloak');
+  if (profile.stats.foundLegendaryMaterial) unlocked.push('map');
+  return unlocked;
+}
+
+function canHeroEquipMetaGear(heroId, gearId) {
+  const gear = META_GEAR.find(item => item.id === gearId);
+  return !!gear && (gear.category === 'general' || gear.heroId === heroId);
+}
+
+function normalizeProfile(raw) {
+  const profile = defaultProfile();
+  if (!raw || raw.version !== PROFILE_VERSION) return profile;
+
+  const stats = raw.stats || {};
+  profile.stats.evacuations = Math.max(0, Math.floor(Number(stats.evacuations) || 0));
+  profile.stats.winningHeroIds = [...new Set(
+    (Array.isArray(stats.winningHeroIds) ? stats.winningHeroIds : [])
+      .filter(id => HEROES.some(hero => hero.id === id))
+  )];
+  profile.stats.foundLegendaryMaterial = !!stats.foundLegendaryMaterial;
+  profile.unlockedMetaGear = unlockedMetaGearFor(profile);
+  const heroMetaGear = raw.heroMetaGear || {};
+  for (const hero of HEROES) {
+    const gearId = heroMetaGear[hero.id];
+    profile.heroMetaGear[hero.id] = profile.unlockedMetaGear.includes(gearId)
+      && canHeroEquipMetaGear(hero.id, gearId) ? gearId : null;
+  }
+  profile.lastHeroId = HEROES.some(hero => hero.id === raw.lastHeroId) ? raw.lastHeroId : null;
+  return profile;
+}
+
+function migrateLegacyProfile(raw) {
+  const profile = defaultProfile();
+  if (!raw || raw.version !== 1) return profile;
+  const stats = raw.stats || {};
+  profile.stats.evacuations = Math.max(0, Math.floor(Number(stats.evacuations) || 0));
+  profile.stats.winningHeroIds = [...new Set(
+    (Array.isArray(stats.winningHeroIds) ? stats.winningHeroIds : [])
+      .filter(id => HEROES.some(hero => hero.id === id))
+  )];
+  profile.stats.foundLegendaryMaterial = !!stats.foundLegendaryMaterial;
+  profile.unlockedMetaGear = unlockedMetaGearFor(profile);
+  profile.lastHeroId = HEROES.some(hero => hero.id === raw.lastHeroId) ? raw.lastHeroId : null;
+
+  const legacyGear = Array.isArray(raw.equippedMetaGear)
+    ? raw.equippedMetaGear.find(id => profile.unlockedMetaGear.includes(id)) : null;
+  if (legacyGear && profile.lastHeroId) profile.heroMetaGear[profile.lastHeroId] = legacyGear;
+  return profile;
+}
+
+function loadProfile() {
+  let currentRaw, legacyRaw;
+  try {
+    currentRaw = localStorage.getItem(PROFILE_STORAGE_KEY);
+    legacyRaw = currentRaw ? null : localStorage.getItem(LEGACY_PROFILE_STORAGE_KEY);
+  } catch (error) {
+    G.profileStorageAvailable = false;
+    return defaultProfile();
+  }
+  if (!currentRaw && !legacyRaw) return defaultProfile();
+  try {
+    if (currentRaw) return normalizeProfile(JSON.parse(currentRaw));
+    const migrated = migrateLegacyProfile(JSON.parse(legacyRaw));
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(migrated));
+    } catch (error) {
+      G.profileStorageAvailable = false;
+    }
+    return migrated;
+  } catch (error) {
+    return defaultProfile();
+  }
+}
+
+function saveProfile() {
+  if (!G.profile) return false;
+  G.profile.unlockedMetaGear = unlockedMetaGearFor(G.profile);
+  for (const hero of HEROES) {
+    const gearId = G.profile.heroMetaGear[hero.id];
+    if (!G.profile.unlockedMetaGear.includes(gearId) || !canHeroEquipMetaGear(hero.id, gearId)) {
+      G.profile.heroMetaGear[hero.id] = null;
+    }
+  }
+  G.profile.version = PROFILE_VERSION;
+  try {
+    localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(G.profile));
+    G.profileStorageAvailable = true;
+    return true;
+  } catch (error) {
+    G.profileStorageAvailable = false;
+    return false;
+  }
+}
+
+function saveProfileProgress(previousUnlocks) {
+  const oldUnlocks = previousUnlocks || [];
+  G.profile.unlockedMetaGear = unlockedMetaGearFor(G.profile);
+  const newlyUnlocked = G.profile.unlockedMetaGear.filter(id => !oldUnlocks.includes(id));
+  saveProfile();
+  if (newlyUnlocked.length && G.me) {
+    const names = newlyUnlocked.map(id => META_GEAR.find(item => item.id === id).name).join('、');
+    log(`局外装备解锁：${names}`, 'hl');
+  }
+  if (G.screen === 'lobby' && G.lobbyTab === 'character') renderPortal();
+}
+
+function profileHero() {
+  return HEROES.find(hero => hero.id === (G.profile && G.profile.lastHeroId)) || null;
+}
+
+function profileAvatarMarkup() {
+  const hero = profileHero();
+  const icon = hero ? (CLASS_ICON[hero.cls] || hero.name.slice(0, 1)) : '旅';
+  const name = hero ? hero.name : '冒险者';
+  const detail = hero ? `${hero.cls} · ${hero.tag}` : '选择角色后显示最近使用的角色';
+  return `<div class="profile-chip">
+    <div class="profile-avatar" aria-hidden="true">${esc(icon)}</div>
+    <div><div class="profile-name">${esc(name)}</div><div class="profile-detail">${esc(detail)}</div></div>
+  </div>`;
+}
+
+function showMainMenu() {
+  G.screen = 'menu';
+  renderPortal();
+}
+
+function enterLobby() {
+  G.screen = 'lobby';
+  G.lobbyTab = 'match';
+  G.profileMessage = '';
+  renderPortal();
+}
+
+function openLobbyTab(tab) {
+  const allowed = ['match', 'character', 'codex', 'shop'];
+  if (!allowed.includes(tab)) return;
+  if (tab === 'shop' && G.lobbyTab !== 'shop') G.shopReturnTab = G.lobbyTab;
+  G.screen = 'lobby';
+  G.lobbyTab = tab;
+  G.profileMessage = '';
+  renderPortal();
+}
+
+function returnFromShop() {
+  openLobbyTab(G.shopReturnTab || 'match');
+}
+
+function returnToLobby() {
+  cancelMatchCallbacks();
+  if (G.shopTimer) { clearInterval(G.shopTimer); G.shopTimer = null; }
+  clearTurnTimer();
+  clearBattlePrep();
+  if (G.aiTimer) { clearTimeout(G.aiTimer); G.aiTimer = null; }
+  if (renderFrameId) { cancelAnimationFrame(renderFrameId); renderFrameId = 0; }
+  queuedRenderFlags = 0;
+  G.turn = null;
+  G.plan = { ids: [], dragging: false };
+  G.tour = null;
+  G.me = null;
+  G.players = [];
+  G.maps = [];
+  G.avail = [];
+  G.shop = null;
+  G.shopOpts = null;
+  G.pendingFoe = null;
+  G.encounterDone = null;
+  G.battle = null;
+  G.champion = null;
+  G.highlight = [];
+  G.logs = [];
+  battleDoneCb = null;
+  G.phase = 'lobby';
+  G.screen = 'lobby';
+  G.lobbyTab = 'match';
+  hideOverlay();
+  renderPortal();
+}
+
+function requestExitToLobby() {
+  if (G.screen !== 'match') return;
+  if (G.phase !== 'over' && !confirm('退出当前对局并返回大厅？未结算的对局将作废，已保存的成就和装备解锁会保留。')) return;
+  returnToLobby();
+}
+
+function renderPortal() {
+  const portal = $('portalScreen');
+  const game = $('gameScreen');
+  if (G.screen === 'match') {
+    portal.classList.add('hidden');
+    game.classList.remove('hidden');
+    return;
+  }
+
+  game.classList.add('hidden');
+  portal.classList.remove('hidden');
+  if (G.screen === 'menu') {
+    portal.innerHTML = `
+      <main class="title-screen">
+        <div class="title-mark">REALMREAVE · SURVIVE THE FRONTIER</div>
+        <h1>掠境</h1>
+        <p class="title-subtitle">搜刮 · 养成 · 生还</p>
+        <p class="title-copy">踏入不断变化的奇幻边境，搜集物资、壮大队伍，在最后的决胜场活到终局。</p>
+        <div class="title-actions">
+          <button class="btn ok title-start" onclick="enterLobby()">开始游戏</button>
+          <span class="match-caption">单人操控 · 3 名 AI 对手</span>
+        </div>
+        <div class="title-footnote">掠境 REALMREAVE · P1</div>
+      </main>`;
+    return;
+  }
+
+  const tabs = [
+    { id: 'match', icon: '⚔', label: '匹配大厅' },
+    { id: 'character', icon: '♟', label: '角色' },
+    { id: 'codex', icon: '▤', label: '图鉴' },
+    { id: 'shop', icon: '◇', label: '商城' }
+  ];
+  const activeTab = G.lobbyTab || 'match';
+  const nav = tabs.map(tab => `<button type="button" class="${activeTab === tab.id ? 'active' : ''}"
+      aria-current="${activeTab === tab.id ? 'page' : 'false'}" onclick="openLobbyTab('${tab.id}')">
+      <span class="nav-icon" aria-hidden="true">${tab.icon}</span>${tab.label}</button>`).join('');
+
+  let page = '';
+  if (activeTab === 'match') page = renderMatchLobby();
+  else if (activeTab === 'character') page = renderCharacterLobby();
+  else if (activeTab === 'codex') page = renderCodexLobby();
+  else page = renderShopPlaceholder();
+
+  portal.innerHTML = `<div class="lobby-screen">
+    <header class="lobby-topbar">
+      ${profileAvatarMarkup()}
+      <div class="lobby-brand">掠境<span>REALMREAVE</span></div>
+      <div class="lobby-top-spacer"></div>
+    </header>
+    <main class="lobby-main">${page}</main>
+    <nav class="lobby-nav" aria-label="游戏大厅导航">${nav}</nav>
+  </div>`;
+  drawCharacterLobbyPortraits(portal);
+  drawCodexMonsterPortraits(portal);
+}
+
+function renderMatchLobby() {
+  const profile = G.profile || defaultProfile();
+  const winCount = (profile.stats && profile.stats.winningHeroIds.length) || 0;
+  return `<div class="lobby-page-head">
+      <div class="lobby-eyebrow">THE FRONTIER AWAITS</div>
+      <h2>匹配大厅</h2>
+      <p>独自踏上边境，与三名 AI 对手争夺物资和最终胜利。</p>
+    </div>
+    <section class="lobby-panel match-panel">
+      <div>
+        <div class="lobby-eyebrow">LOCAL AI MATCH</div>
+        <h3>单人匹配</h3>
+        <p>每局选择一名角色，其他三名角色由 AI 操控。开局道具使用「角色」页中已装备的局外装备。</p>
+        <div class="match-actions">
+          <button class="btn ok title-start" onclick="startGame()">开始匹配</button>
+          <span class="match-caption">当前模式：人类玩家 1 · AI 对手 3</span>
+        </div>
+      </div>
+      <div class="match-emblem" aria-hidden="true">⚔</div>
+    </section>
+    <div class="lobby-stats">
+      <div class="lobby-stat"><b>${profile.stats.evacuations}</b><span>安全撤离次数</span></div>
+      <div class="lobby-stat"><b>${winCount} / 5</b><span>不同角色获胜进度</span></div>
+      <div class="lobby-stat"><b>${profile.stats.foundLegendaryMaterial ? '已发现' : '未发现'}</b><span>传说物资记录</span></div>
+    </div>`;
+}
+
+function materialIconMarkup(name, extraClass) {
+  const src = MATERIAL_ICON_FILE[name];
+  if (!src) return '';
+  const cls = extraClass ? `material-icon ${extraClass}` : 'material-icon';
+  return `<img class="${cls}" src="${src}" alt="" aria-hidden="true">`;
+}
+
+function metaGearRequirement(id, profile) {
+  if (id === 'supply') return `安全撤离 ${Math.min(profile.stats.evacuations, 10)} / 10 次`;
+  if (id === 'cloak') return `不同角色获胜 ${Math.min(profile.stats.winningHeroIds.length, 5)} / 5`;
+  return profile.stats.foundLegendaryMaterial ? '已拾取传说品质物资' : '拾取 1 次传说品质物资';
+}
+
+function renderCharacterLobby() {
+  const profile = G.profile || defaultProfile();
+  const unlocked = profile.unlockedMetaGear;
+  const heroCards = HEROES.map(hero => {
+    const gearId = profile.heroMetaGear[hero.id] || '';
+    const gearOptions = META_GEAR.filter(item => canHeroEquipMetaGear(hero.id, item.id)).map(item => {
+      const locked = !unlocked.includes(item.id);
+      const label = locked ? `${item.name} · ${metaGearRequirement(item.id, profile)}` : item.name;
+      return `<option value="${item.id}" ${gearId === item.id ? 'selected' : ''} ${locked ? 'disabled' : ''}>${esc(label)}</option>`;
+    }).join('');
+    return `<article class="hero-loadout-card">
+      <div class="gear-card-head">
+        <canvas class="hero-portrait" data-hero-portrait="${hero.id}" width="64" height="64"
+          role="img" aria-label="${esc(hero.name)}角色贴图"></canvas>
+        <div class="hero-card-title"><h3>${esc(hero.name)}</h3><div class="tag">${esc(hero.cls)} · ${esc(hero.tag)}</div></div>
+      </div>
+      <div class="codex-stats"><span>HP ${hero.hp}</span><span>ATK ${hero.atk}</span><span>DEF ${hero.def}</span><span>射程 ${hero.range}</span><span>速度 ${hero.speed}</span></div>
+      <p>${esc(hero.skill)}：${esc(hero.desc)}</p>
+      <label class="hero-loadout">默认局外装备
+        <select class="hero-loadout-select" aria-label="${esc(hero.name)}默认局外装备" onchange="setHeroMetaGear('${hero.id}',this.value)">
+          <option value="" ${gearId ? '' : 'selected'}>不装备</option>${gearOptions}
+        </select>
+      </label>
+      <div class="gear-progress">每名角色独立配置 1 件；通用装备可分配给多名角色。</div>
+    </article>`;
+  }).join('');
+  const gearCard = item => {
+    const isUnlocked = unlocked.includes(item.id);
+    const status = isUnlocked ? '已解锁' : `未解锁 · ${metaGearRequirement(item.id, profile)}`;
+    return `<article class="codex-card meta-gear-card">
+      <h3>${esc(item.name)}</h3>
+      <div class="tag">局外装备 · ${esc(status)}</div>
+      <p>${esc(item.desc)}</p>
+    </article>`;
+  };
+  const generalGearCards = META_GEAR.filter(item => item.category === 'general').map(gearCard).join('');
+  const exclusiveGear = META_GEAR.filter(item => item.category === 'exclusive');
+  const exclusiveGearCards = exclusiveGear.length
+    ? exclusiveGear.map(gearCard).join('')
+    : '<div class="meta-gear-empty">暂无角色专属局外装备</div>';
+  const notice = G.profileMessage
+    ? `<p class="profile-note">${esc(G.profileMessage)}</p>` : '';
+  const storage = G.profileStorageAvailable
+    ? '<div class="storage-note">装备配置与解锁进度会保存在此浏览器。</div>'
+    : '<div class="storage-note error">浏览器本地存档不可用，进度仅在当前页面会话保留。</div>';
+  return `<div class="lobby-page-head">
+      <div class="lobby-eyebrow">CHARACTER & LOADOUT</div>
+      <h2>角色</h2>
+      <p>配置每名角色的默认开局道具；进入对局后仍需选择本局使用的角色。</p>
+    </div>
+    <section class="lobby-panel">
+      <div class="profile-banner">${profileAvatarMarkup()}<div><div class="profile-name">最近使用的角色</div>
+        <div class="profile-detail">本局只应用所选角色对应的那一件局外装备。</div></div></div>
+      <section class="meta-gear-section">
+        <h2>局外装备</h2>
+        <div class="meta-gear-groups">
+          <div class="meta-gear-group"><h3>通用装备</h3>
+            <div class="codex-grid">${generalGearCards || '<div class="meta-gear-empty">暂无通用装备</div>'}</div>
+          </div>
+          <div class="meta-gear-group"><h3>专属装备</h3>
+            <div class="codex-grid">${exclusiveGearCards}</div>
+          </div>
+        </div>
+      </section>
+      <div class="lobby-page-head"><h2 style="font-size:20px">角色名册</h2>
+        <p>未解锁的道具会显示解锁条件；各角色装备配置互不影响。</p></div>
+      ${notice}<div class="hero-loadout-grid">${heroCards}</div>${storage}
+    </section>`;
+}
+
+function drawCharacterLobbyPortraits(root) {
+  if (!root || typeof drawSprite !== 'function') return;
+  root.querySelectorAll('[data-hero-portrait]').forEach(canvas => {
+    const hero = HEROES.find(item => item.id === canvas.dataset.heroPortrait);
+    const ctx = canvas.getContext('2d');
+    if (!hero || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (drawSprite(ctx, HERO_SPRITE[hero.id], 'idle', 0, canvas.width / 2, canvas.height - 3, 44, false)) return;
+    ctx.fillStyle = CLASS_COLOR[hero.cls] || '#e8b33a';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(CLASS_ICON[hero.cls] || hero.name.slice(0, 1), canvas.width / 2, canvas.height / 2);
+  });
+}
+
+function drawCodexMonsterPortraits(root) {
+  if (!root || typeof drawSprite !== 'function') return;
+  root.querySelectorAll('[data-monster-portrait]').forEach(canvas => {
+    const monster = BASIC_MONSTER_SPRITES.find(item => item.id === canvas.dataset.monsterPortrait);
+    const ctx = canvas.getContext('2d');
+    if (!monster || !ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (drawSprite(ctx, monster.id, 'idle', 0, canvas.width / 2, canvas.height - 6, 46, false)) return;
+    ctx.fillStyle = '#b3453a';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('怪', canvas.width / 2, canvas.height / 2);
+  });
+}
+
+function setHeroMetaGear(heroId, gearId) {
+  const profile = G.profile;
+  if (!profile || !HEROES.some(hero => hero.id === heroId)) return;
+  if (gearId && (!canHeroEquipMetaGear(heroId, gearId) || !profile.unlockedMetaGear.includes(gearId))) return;
+  profile.heroMetaGear[heroId] = gearId || null;
+  G.profileMessage = gearId ? '角色默认装备已更新。' : '该角色已设置为不携带局外装备。';
+  const saved = saveProfile();
+  if (!saved) G.profileMessage = '本地存档不可用；配置只在当前页面会话保留。';
+  renderPortal();
+}
+
+function renderCodexLobby() {
+  const environments = ENVS.map(env => {
+    const materials = MATERIAL_NAMES.map(name =>
+      `<span class="badge material-badge">${materialIconMarkup(name)}${esc(name)} ${materialWeightFor(env, name)}%</span>`).join(' ');
+    return `<article class="codex-card"><h3 style="color:${ENV_COLOR[env]}">${esc(env)}</h3>
+      <p>${esc(ENV_TRAIT[env] || '')}</p><div class="tag">物资出现概率</div><div class="codex-stats">${materials}</div></article>`;
+  }).join('');
+  const materialCards = MATERIAL_NAMES.map(name => `<article class="codex-card material-codex-card">
+      ${materialIconMarkup(name, 'material-codex-icon')}<div><h3>${esc(name)}</h3><p>可用于合成装备，也可出售为物资点。</p></div>
+    </article>`).join('');
+  const recipes = RECIPES.map(recipe => `<article class="codex-card">
+    <h3>${esc(recipe.name)}</h3><div class="tag">${recipe.slot === 'weapon' ? '武器' : '护甲'}${recipe.cls ? ` · ${esc(recipe.cls)}` : ''}</div>
+    <p>配方：${esc([recipe.main, ...recipe.aux].join(' + '))}</p>
+  </article>`).join('');
+  const trinkets = TRINKETS.map(name => `<article class="codex-card"><h3>${esc(name)}</h3><p>饰品 · 英雄装备</p></article>`).join('');
+  const soldiers = Object.entries(SOLDIERS).map(([cls, tiers]) => {
+    const unit = (tier, label) => `<div class="codex-stats"><b>${label} ${esc(tier.name)}</b><span>HP ${tier.hp}</span><span>ATK ${tier.atk}</span><span>DEF ${tier.def}</span><span>射程 ${tier.range}</span><span>速度 ${tier.speed}</span><span>价格 ${tier.price}</span></div>`;
+    return `<article class="codex-card"><h3 style="color:${CLASS_COLOR[cls]}">${esc(cls)}</h3>
+      ${unit(tiers.normal, '普通')}${unit(tiers.elite, '精英')}</article>`;
+  }).join('');
+  const monsters = BASIC_MONSTER_SPRITES.map(monster => `<article class="codex-card monster-codex-card">
+      <canvas class="monster-portrait" data-monster-portrait="${monster.id}" width="64" height="64"
+        role="img" aria-label="${esc(monster.name)}怪物贴图"></canvas>
+      <div><h3>${esc(monster.name)}</h3><p>怪物点守军可能出现的敌人。</p></div>
+    </article>`).join('');
+  return `<div class="lobby-page-head"><div class="lobby-eyebrow">FIELD GUIDE</div><h2>图鉴</h2>
+      <p>查看当前版本的地图环境、物资、可制作装备和小兵资料。</p></div>
+    <section class="codex-section"><h3>地图环境与物资</h3><div class="codex-grid">${environments}</div></section>
+    <section class="codex-section"><h3>物资大全</h3><div class="codex-grid">${materialCards}</div></section>
+    <section class="codex-section"><h3>怪物图鉴</h3><div class="codex-grid monster-codex-grid">${monsters}</div></section>
+    <section class="codex-section"><h3>装备配方</h3><div class="codex-grid">${recipes}</div></section>
+    <section class="codex-section"><h3>饰品</h3><div class="codex-grid">${trinkets}</div></section>
+    <section class="codex-section"><h3>小兵大全</h3><div class="codex-grid">${soldiers}</div></section>`;
+}
+
+function renderShopPlaceholder() {
+  return `<div class="back-row"><button class="btn" onclick="returnFromShop()">← 返回</button></div>
+    <section class="lobby-panel placeholder-panel">
+      <div class="placeholder-icon" aria-hidden="true">◇</div>
+      <div class="lobby-eyebrow">COMING SOON</div><h2>商城</h2>
+      <p class="profile-note">商城内容将在后续版本开放。</p>
+      <button class="btn primary" onclick="returnFromShop()">返回大厅</button>
+    </section>`;
+}
+
+function recordHumanEvacuation(player) {
+  if (!player || !player.isHuman || !G.profile) return;
+  const previousUnlocks = G.profile.unlockedMetaGear.slice();
+  G.profile.stats.evacuations++;
+  saveProfileProgress(previousUnlocks);
+}
+
+function recordLegendaryMaterial(player, materials) {
+  if (!player || !player.isHuman || !G.profile || G.profile.stats.foundLegendaryMaterial) return;
+  if (!materials.some(material => material.q === 'rainbow')) return;
+  const previousUnlocks = G.profile.unlockedMetaGear.slice();
+  G.profile.stats.foundLegendaryMaterial = true;
+  saveProfileProgress(previousUnlocks);
+}
+
+function recordHumanWin() {
+  if (!G.profile || !G.me || !G.me.heroId || G.matchWinRecorded) return;
+  G.matchWinRecorded = true;
+  const previousUnlocks = G.profile.unlockedMetaGear.slice();
+  if (!G.profile.stats.winningHeroIds.includes(G.me.heroId)) {
+    G.profile.stats.winningHeroIds.push(G.me.heroId);
+  }
+  saveProfileProgress(previousUnlocks);
+}
+
 function alivePlayers() {
   return G.players.filter(p => p.alive);
 }
@@ -102,6 +626,12 @@ function rollMaps() {
 }
 
 function startGame() {
+  cancelMatchCallbacks();
+  G.screen = 'match';
+  G.matchWinRecorded = false;
+  G.profileMessage = '';
+  $('portalScreen').classList.add('hidden');
+  $('gameScreen').classList.remove('hidden');
   if (G.shopTimer) { clearInterval(G.shopTimer); G.shopTimer = null; }
   clearTurnTimer();
   clearBattlePrep();
@@ -110,19 +640,20 @@ function startGame() {
   G.encounterDone = null;
   G.logs = [];
   G.round = 1;
+  G.shopRefreshUsedRounds = [];
   G.phase = 'title';
   G.champion = null;
   G.tour = null;
   G.players = [];
   G.me = null;
   G.selHero = null;
-  G.selGear = ['supply', 'map'];
   G.highlight = [];
   G.battle = null;
   G.shop = null;
   G.shopOpts = null;
   G.shopLeft = 0;
   G.pendingFoe = null;
+  battleDoneCb = null;
   hideOverlay();
   rollMaps();
   showHeroPick();
@@ -139,19 +670,10 @@ function showHeroPick() {
       <div class="stat">HP ${h.hp} · ATK ${h.atk} · DEF ${h.def} · 射程 ${h.range} · 速度 ${h.speed}</div>
       <div class="d">${esc(h.skill)}：${esc(h.desc)}</div>
     </div>`).join('');
-  const gear = META_GEAR.map(m => `
-    <div class="pick-card${G.selGear.includes(m.id) ? ' sel' : ''}" data-gear="${m.id}" onclick="toggleGear('${m.id}')">
-      <div class="t">${m.name}</div>
-      <div class="d">${esc(m.desc)}</div>
-    </div>`).join('');
-
   showOverlay(`
     <h2>选择角色</h2>
     <div class="sub">本局地图环境：${envs}　·　角色选定后本局不可更换</div>
     <div class="card-grid">${cards}</div>
-    <h2 class="mt">局外装备（选 2）</h2>
-    <div class="sub">2 个槽位，物资箱同样占槽——想发育快就得放弃一项信息优势</div>
-    <div class="card-grid">${gear}</div>
     <div class="mt center">
       <button class="btn ok" id="btnStartRun" onclick="confirmHeroPick()">进入本局</button>
     </div>
@@ -166,30 +688,21 @@ function pickHero(id) {
   });
 }
 
-function toggleGear(id) {
-  const i = G.selGear.indexOf(id);
-  if (i >= 0) G.selGear.splice(i, 1);
-  else {
-    if (G.selGear.length >= 2) G.selGear.shift();
-    G.selGear.push(id);
-  }
-  document.querySelectorAll('[data-gear]').forEach(el => {
-    el.classList.toggle('sel', G.selGear.includes(el.dataset.gear));
-  });
-}
-
 function confirmHeroPick() {
   if (!G.selHero) { alert('请先选择一个角色'); return; }
-  if (G.selGear.length !== 2) { alert('请选择 2 件局外装备'); return; }
 
   const pool = shuffle(HEROES.filter(h => h.id !== G.selHero).map(h => h.id));
   G.me = makePlayer('p0', true, G.selHero);
-  G.me.metaGear = G.selGear.slice();
+  G.profile.lastHeroId = G.selHero;
+  const defaultGear = G.profile.heroMetaGear[G.selHero];
+  G.me.metaGear = defaultGear ? [defaultGear] : [];
+  saveProfile();
   G.players = [G.me];
 
   for (let i = 0; i < 3; i++) {
     const ai = makePlayer('p' + (i + 1), false, pool[i]);
-    ai.metaGear = ['supply', 'map'];
+    const aiDefaultGear = G.profile.heroMetaGear[pool[i]];
+    ai.metaGear = aiDefaultGear ? [aiDefaultGear] : [];
     G.players.push(ai);
   }
   G.players.forEach(preparePlayerGear);
@@ -199,7 +712,7 @@ function confirmHeroPick() {
 
 /** 局外装备落到实处 */
 function preparePlayerGear(p) {
-  p.apMax = 10 + (p.metaGear.includes('supply') ? 2 : 0);
+  p.apMax = 12 + (p.metaGear.includes('supply') ? 2 : 0);
   p.ap = 0;
 }
 
@@ -209,14 +722,12 @@ function showMapPick() {
   G.phase = 'mapPick';
   const cards = G.avail.map(idx => {
     const m = G.maps[idx];
-    const cnt = {};
-    m.nodes.forEach(n => { cnt[n.kind] = (cnt[n.kind] || 0) + 1; });
     return `
       <div class="pick-card" data-map="${idx}" onclick="pickMap(${idx})">
         <div class="t" style="color:${ENV_COLOR[m.env]}">${m.env}</div>
         <div class="tag">第 ${G.round} 轮 · ${m.nodes.length} 个节点</div>
-        <div class="stat">物资点 ${(cnt.normalRes || 0)} + 高级 ${(cnt.highRes || 0)} · 怪物 ${(cnt.monster || 0)} · 宝藏 ${(cnt.treasure || 0)}</div>
-        <div class="d">${ENV_TRAIT[m.env]} · 核心区永不揭示，高级物资只在中核。第 ${G.round} 轮选择后本轮不可换图。</div>
+        <div class="stat">固定三层探索路线</div>
+        <div class="d">${ENV_TRAIT[m.env]} · 节点内容会在探索中揭晓。第 ${G.round} 轮选择后本轮不可换图。</div>
       </div>`;
   }).join('');
 
@@ -508,7 +1019,7 @@ function startMovePhase() {
   T.maxLen = Math.min(TURN_STEPS, maxLen);
   render();
   if (!T.maxLen) { finishMovePhase(); return; }
-  setTimeout(runMoveStep, MOVE_STEP_MS);
+  scheduleMatchTimeout(runMoveStep, MOVE_STEP_MS);
 }
 
 /** 同步移动一步：先全体移动，再统一结算碰撞与到达事件 */
@@ -531,6 +1042,13 @@ function runMoveStep() {
       delete T.plans[p.id];
       if (p.isHuman) log('路径中断，剩余步数取消', '');
       continue;
+    }
+    const target = map.byId[targetId];
+    // 传送门连接直接闪过去，普通相邻路线播放跑动
+    if (target && !isPortalEdge(cur, target)) {
+      p.mapAnim = { fromId: cur.id, toId: target.id, t0: performance.now(), dur: 300 };
+    } else {
+      p.mapAnim = null;
     }
     p.prevNodeId = p.mapNodeId;
     p.mapNodeId = targetId;
@@ -555,7 +1073,7 @@ function runMoveStep() {
     T.busy = false;
     if (G.phase !== 'explore') return;
     if (!G.me || !G.me.alive || G.me.mapNodeId == null) { onHumanMapDone(); return; }
-    if (T.step < T.maxLen) setTimeout(runMoveStep, MOVE_STEP_MS);
+    if (T.step < T.maxLen) scheduleMatchTimeout(runMoveStep, MOVE_STEP_MS);
     else finishMovePhase();
   });
 }
@@ -696,7 +1214,7 @@ function checkRoundEnd() {
   if (G.players.some(p => p.alive && p.mapNodeId != null)) return;
   G.phase = 'roundEnd';
   render();
-  setTimeout(showShop, 260);
+  scheduleMatchTimeout(showShop, 260);
 }
 
 function advanceRound() {
@@ -743,7 +1261,6 @@ function mapDrawOpts() {
     movableIds: planNextIds(),
     pathIds: (G.plan && G.plan.ids) || [],
     highlightIds: G.highlight,
-    currentPlayerId: G.turn && G.me.mapNodeId != null ? G.me.id : null,
     currentNodeId: G.me.mapNodeId,
     turnLabel: G.turn
       ? (G.turn.phase === 'plan' ? '规划 ' : '同步移动 ') + G.turn.cycle
@@ -781,6 +1298,14 @@ function flushRender() {
     drawMap(mctx, map, G.players, mapDrawOpts());
     drawMapEffects(fxctx, map);
   }
+  if (mapAnimActive()) queueRender(RENDER_MAP);
+}
+
+/** 是否有玩家正在跑动，需要逐帧重绘地图 */
+function mapAnimActive() {
+  if (!G.players) return false;
+  const now = performance.now();
+  return G.players.some(p => p.mapAnim && now < p.mapAnim.t0 + p.mapAnim.dur);
 }
 
 function syncMapFxCanvas() {
@@ -825,6 +1350,8 @@ function onVisibilityChange() {
 
 function renderTopNow() {
   $('phaseInfo').textContent = phaseLabel();
+  const exitButton = $('gameExitBtn');
+  if (exitButton) exitButton.classList.toggle('hidden', G.screen !== 'match' || G.phase === 'over');
   const map = (G.me && G.me.mapId != null) ? G.maps[G.me.mapId] : null;
   const env = map ? `<span>环境 <b style="color:${ENV_COLOR[map.env]}">${map.env}</b></span>` : '';
   const turn = (G.phase === 'explore' && G.turn)
@@ -844,7 +1371,7 @@ function fmtMats(list) {
   }
   return Object.keys(m).map(k => {
     const p = k.split('|');
-    return `<span class="q-${p[1]}">${p[0]}</span>×${m[k]}`;
+    return `<span class="material-inline q-${p[1]}">${materialIconMarkup(p[0])}${p[0]}</span>×${m[k]}`;
   }).join(' ');
 }
 
@@ -861,7 +1388,7 @@ function renderSideNow() {
     .map(g => {
       const lockCount = p.materials.filter(m => m.n === g.n && m.q === g.q && sideLocked.has(m)).length;
       const mark = lockCount > 0 ? `<span class="lock ro" title="补给窗口内可点锁标解锁">锁${lockCount}</span>` : '';
-      return `<span class="chip q-${g.q}">${g.n}·${QMAP[g.q].name}<span class="c">×${g.count}</span>${mark}</span>`;
+      return `<span class="chip q-${g.q}">${materialIconMarkup(g.n)}${g.n}·${QMAP[g.q].name}<span class="c">×${g.count}</span>${mark}</span>`;
     })
     .join(' ') || `<span class="muted">背包空空</span>`;
 
@@ -897,6 +1424,9 @@ function renderSideNow() {
     const planning = G.turn && G.turn.phase === 'plan';
     const rows = list.map(q => {
       const node = map.byId[q.mapNodeId];
+      const concealsLoot = node && ['normal', 'normalRes', 'highRes'].includes(node.kind)
+        && !G.highlight.includes(node.id);
+      const nodeLabel = node && node.revealed && !concealsLoot ? NODE_TYPES[node.type].name : '未知';
       const mySteps = q.isHuman
         ? ((G.plan && G.plan.ids.length) || (G.turn && G.turn.plans[q.id] ? G.turn.plans[q.id].length : 0))
         : 0;
@@ -907,7 +1437,7 @@ function renderSideNow() {
         <span class="turn-dot" style="background:${q.isHuman ? '#4ad0a0' : '#d9654a'}"></span>
         <span class="turn-name">${q.isHuman ? '你 · ' : ''}${q.name}
           <span class="turn-cls" style="color:${CLASS_COLOR[q.cls]}">${q.cls}</span></span>
-        <span class="turn-pos">${node && node.revealed ? NODE_TYPES[node.type].name : '未知'}</span>
+        <span class="turn-pos">${nodeLabel}</span>
         <span class="turn-ap">${state} · AP ${q.ap}</span>
       </div>`;
     }).join('') || '<div class="muted">本轮已结束</div>';
@@ -1093,6 +1623,7 @@ function lootNode(p, node) {
   node.looted = true;
   node.stock = [];
   p.materials.push(...got);
+  recordLegendaryMaterial(p, got);
   if (p.isHuman) log(`搜刮 ${NODE_TYPES[node.type].name}：${fmtMats(got)}`, 'hl');
 
   const rate = EQUIP_RATE[node.kind] || 0;
@@ -1128,6 +1659,7 @@ function dropHalfMaterials(p) {
 }
 
 function extractPlayer(p) {
+  recordHumanEvacuation(p);
   p.mapNodeId = null;
   p.escapedThisRound = true;
   p.totalValue = playerValue(p);
@@ -1219,6 +1751,11 @@ function monsterTeam(round) {
       const st = soldierStats(cls, tier, lv);
       s.level = lv;
       s.maxHp = st.hp; s.hp = st.hp; s.atk = st.atk; s.def = st.def;
+      // 怪物外观按轮次和位置轮换，保证同一场遭遇中有可辨认的差异。
+      const monster = BASIC_MONSTER_SPRITES[(round * 4 + i) % BASIC_MONSTER_SPRITES.length];
+      s.monster = true;
+      s.sprite = monster.id;
+      s.name = (tier === 'elite' ? '精锐' : '') + monster.name;
       list.push(s);
     }
   }
@@ -1330,7 +1867,7 @@ function openFormation(cfg) {
         <div class="roster">${rosterHtml(teamA, 'A')}</div>
         <h4>${esc(cfg.labelB)}</h4>
         <div class="roster">${rosterHtml(teamB, 'B')}</div>
-        <div class="form-hint">拖动或点击己方单位，再点左侧两列的空格放置；点到己方单位会互换位置。</div>
+        <div class="form-hint">拖动或点击己方单位，再点左侧三列的空格放置；点到己方单位会互换位置。</div>
         <div class="formation-ctrl">
           <span class="turn-timer" id="formTimer">${FORMATION_SECONDS.toFixed(1)}s</span>
           <div class="turnbar"><i id="formBar" style="width:100%"></i></div>
@@ -1370,7 +1907,7 @@ function openFormation(cfg) {
     st.hoverCell = null;
     st.dragFrom = null;
     if (!sel) { st.redraw(); return; }
-    if ((tx !== 0 && tx !== 1) || ty < 0 || ty >= GRID_H) { st.redraw(); return; }
+    if (!deployZone('A').includes(tx) || ty < 0 || ty >= GRID_H) { st.redraw(); return; }
     const other = unitAt(tx, ty);
     if (other && other.side === 'B') { st.redraw(); return; }
     if (other && other.uid !== sel.uid) {
@@ -1491,6 +2028,9 @@ function playBattle(cfg) {
   res.units.forEach(u => { nameOf[u.uid] = u.name; });
 
   const floats = [];
+  const attackUntil = {};
+  const deathAt = {};
+  const projectiles = [];
   let cursor = 0, cur = first, done = false;
   let nextAt = 0, lastT = 0, speed = 1;
   let hitUid = null, hitUntil = 0;
@@ -1508,10 +2048,23 @@ function playBattle(cfg) {
   function apply(ev, t) {
     if (ev.t === 'frame') {
       cur = ev.units;
+      for (const u of ev.units) {
+        if (!u.alive && deathAt[u.uid] == null) deathAt[u.uid] = t;
+      }
       syncRoster(ev.units);
       return;
     }
     if (ev.t === 'attack') {
+      attackUntil[ev.uid] = t + 320;
+      const atk = cur.find(u => u.uid === ev.uid);
+      const tgt = cur.find(u => u.uid === ev.target);
+      if (atk && tgt && ev.projectile) {
+        projectiles.push({
+          x1: atk.x * CELL + CELL / 2, y1: atk.y * CELL + CELL / 2,
+          x2: tgt.x * CELL + CELL / 2, y2: tgt.y * CELL + CELL / 2,
+          t0: t, dur: 240, sprite: ev.projectile
+        });
+      }
       const up = ev.counter === 'up', down = ev.counter === 'down';
       floats.push({
         text: (up ? '↑' : down ? '↓' : '') + ev.dmg,
@@ -1583,12 +2136,16 @@ function playBattle(cfg) {
 
     drawBattle(ctx, cur, {
       floats,
-      hitUid: t < hitUntil ? hitUid : null
+      hitUid: t < hitUntil ? hitUid : null,
+      now: t,
+      attackUntil,
+      deathAt,
+      projectiles: projectiles.filter(pr => t - pr.t0 <= 320)
     });
 
-    if (!done || floats.length) requestAnimationFrame(loop);
+    if (!done || floats.length) scheduleMatchFrame(loop);
   }
-  requestAnimationFrame(loop);
+  scheduleMatchFrame(loop);
 }
 
 /* ---------------- 战后结算 ---------------- */
@@ -1691,7 +2248,7 @@ function encounter(human, foe, onDone) {
     G.phase = 'explore';
     G.encounterDone = null;
     render();
-    if (onDone) setTimeout(onDone, 300);
+    if (onDone) scheduleMatchTimeout(onDone, 300);
     return;
   }
 
@@ -1857,7 +2414,7 @@ function showSpectate() {
     <div class="sub">本局结束。剩余对手仍在争夺，你可以观战到本局结束。</div>
     <div class="mt center">
       <button class="btn" onclick="hideOverlay();resumeAfterHumanOut()">继续观战</button>
-      <button class="btn ok" onclick="startGame()">开下一局</button>
+      <button class="btn ok" onclick="returnToLobby()">返回大厅</button>
     </div>`);
 }
 
@@ -1998,7 +2555,11 @@ function buildShop(round) {
   });
 
   const upCls = CLASSES[randInt(0, CLASSES.length - 1)];
-  return { equips, soldiers, upgrade: { cls: upCls }, round };
+  const materials = shuffle(BASE_MATERIALS).slice(0, 2).map(name => ({
+    name,
+    stock: Object.fromEntries(matSupplyTiers(round).map(quality => [quality, MAT_STOCK[quality]]))
+  }));
+  return { equips, soldiers, upgrade: { cls: upCls, done: false }, materials, round };
 }
 
 function showShop(opts) {
@@ -2034,6 +2595,28 @@ function closeShop() {
   if (opts.next) opts.next();
 }
 
+function shopRefreshCost(round) {
+  return round === 1 ? 15 : round === 2 ? 25 : 50;
+}
+
+function shopRefreshUsed(round) {
+  return G.shopRefreshUsedRounds.includes(round);
+}
+
+function refreshShop() {
+  const me = G.me;
+  if (G.phase !== 'shop' || !me || !G.shop || shopRefreshUsed(G.round)) return;
+  const cost = shopRefreshCost(G.round);
+  if (me.credit < cost || !payFrom(me, cost)) return;
+
+  G.shopRefreshUsedRounds.push(G.round);
+  G.shop = buildShop(G.round);
+  G.equipPick = null;
+  log(`第 ${G.round} 轮商城刷新，整店重置（-${cost} 物资点）`, 'hl');
+  renderShop();
+  renderSide();
+}
+
 /* ---------------- 商店界面 ---------------- */
 
 function budgetOf(p) { return p.credit; }
@@ -2051,17 +2634,42 @@ function matSupplyTop(round) {
   return tiers[tiers.length - 1];
 }
 
-/** 商店是否售卖该「材料 + 品质」 */
+function shopMaterialOffer(shop, name) {
+  return shop && shop.materials && shop.materials.find(item => item.name === name);
+}
+
+function shopMaterialStock(shop, name, quality) {
+  const offer = shopMaterialOffer(shop, name);
+  return offer && offer.stock ? (offer.stock[quality] || 0) : 0;
+}
+
+function consumeShopMaterialStock(shop, missing) {
+  if (!shop || !shop.materials) return false;
+  for (const item of missing) {
+    if (shopMaterialStock(shop, item.name, item.q) < item.lack) return false;
+  }
+  for (const item of missing) {
+    const offer = shopMaterialOffer(shop, item.name);
+    offer.stock[item.q] -= item.lack;
+  }
+  return true;
+}
+
+/** 商店是否售卖该「材料 + 品质」且仍有库存 */
 function shopSellsMaterial(name, qKey) {
-  return BASE_MATERIALS.includes(name) && matSupplyTiers(G.round).includes(qKey);
+  return BASE_MATERIALS.includes(name) && matSupplyTiers(G.round).includes(qKey)
+    && shopMaterialStock(G.shop, name, qKey) > 0;
 }
 
 function buyMaterial(name, qKey) {
   const me = G.me;
   if (!me || !shopSellsMaterial(name, qKey)) return;
+  const offer = shopMaterialOffer(G.shop, name);
+  if (!offer || !offer.stock || offer.stock[qKey] <= 0) return;
   const price = priceFor(me, MAT_PRICE[qKey]);
   if (budgetOf(me) < price) return;
   if (!payFrom(me, price)) return;
+  offer.stock[qKey]--;
   me.materials.push({ n: name, q: qKey });
   log(`购入 ${name}（${QMAP[qKey].name}）-${price} 物资点`);
   renderShop();
@@ -2069,7 +2677,8 @@ function buyMaterial(name, qKey) {
 }
 
 /** 配方缺料清单 + 补齐报价；不可补齐时 ok=false */
-function fillQuote(p, r) {
+function fillQuote(p, r, shop) {
+  shop = shop || G.shop;
   const need = {};
   need[r.main] = 1;
   for (const a of r.aux) need[a] = (need[a] || 0) + 1;
@@ -2086,8 +2695,10 @@ function fillQuote(p, r) {
     if (!BASE_MATERIALS.includes(m.name)) return { ok: false, miss, blocked: m.name };
   }
   const unit = priceFor(p, MAT_PRICE[qu]);
+  const stockMissing = miss.some(item => shopMaterialStock(shop, item.name, qu) < item.lack);
+  if (stockMissing) return { ok: false, miss, blocked: '库存不足' };
   const total = miss.reduce((s, m) => s + m.lack * unit, 0);
-  return { ok: true, miss, qu, unit, total };
+  return { ok: true, miss, qu, unit, total, shop };
 }
 
 /** 该配方所有可执行的品质选项（高品质在前） */
@@ -2112,6 +2723,7 @@ function craftOptions(p, r) {
       if (!matSupplyTiers(G.round).includes(q)) continue;
       miss.push({ name: r.main, lack: 1, q });
     }
+    if (miss.some(item => shopMaterialStock(G.shop, item.name, item.q) < item.lack)) continue;
     const cost = miss.reduce((s, m) => s + m.lack * priceFor(p, MAT_PRICE[m.q]), 0);
     out.push({ q, miss, cost, can: cost <= p.credit });
   }
@@ -2143,6 +2755,7 @@ function craftAt(id, qKey) {
     return;
   }
   if (opt.cost > 0) {
+    if (!consumeShopMaterialStock(G.shop, opt.miss)) return;
     payFrom(me, opt.cost);
     for (const m of opt.miss) {
       for (let i = 0; i < m.lack; i++) me.materials.push({ n: m.name, q: m.q });
@@ -2313,22 +2926,27 @@ function renderShop() {
   </div>`;
 
   const tiers = matSupplyTiers(G.round);
-  const matBtns = BASE_MATERIALS.map(name => {
+  const matBtns = (G.shop.materials || []).map(offer => {
+    const name = offer.name;
     const btns = tiers.map(qKey => {
       const price = priceFor(me, MAT_PRICE[qKey]);
-      const can = budget >= price;
+      const stock = offer.stock[qKey] || 0;
+      const can = stock > 0 && budget >= price;
       return `<button class="btn mat-btn" ${can ? '' : 'disabled'}
         onclick="buyMaterial('${name}','${qKey}')"
-        title="买入 1 件 ${name}（${QMAP[qKey].name}）"><span class="q-${qKey}">${name}</span> ${price}</button>`;
+        title="购买 ${name}（${QMAP[qKey].name}），剩余 ${stock} 件"><span class="q-${qKey}">${QMAP[qKey].name}</span> ${price} · ×${stock}</button>`;
     }).join('');
-    return `<div class="mat-row">${btns}</div>`;
+    return `<div class="mat-row"><span class="mat-supply-name">${materialIconMarkup(name)}${esc(name)}</span>${btns}</div>`;
   }).join('');
   const matHtml = `<div class="pick-card" style="cursor:default">
     <div class="t">基础材料</div>
     <div class="tag">第 ${G.round} 轮开放 ${tiers.map(q => QMAP[q].name).join(' / ')}</div>
-    <div class="d">魔晶 / 秘银不售卖，只能搜刮</div>
+    <div class="d">本店随机供应两种基础材料；魔晶 / 秘银只能搜刮</div>
     <div class="mat-supply">${matBtns}</div>
   </div>`;
+  const refreshCost = shopRefreshCost(G.round);
+  const refreshUsed = shopRefreshUsed(G.round);
+  const refreshCan = !refreshUsed && budget >= refreshCost;
 
   const recipeRows = RECIPES.map(r => ({ r, opts: craftOptions(me, r) }))
     .sort((a, b) => b.opts.length - a.opts.length);
@@ -2340,7 +2958,7 @@ function renderShop() {
     const matTxt = Object.keys(need).map(n => {
       const have = matCount(me, n);
       const ok = have >= need[n];
-      return `<span class="${ok ? '' : 'miss'}">${n} ${have}/${need[n]}</span>`;
+      return `<span class="${ok ? '' : 'miss'}">${materialIconMarkup(n)}${n} ${have}/${need[n]}</span>`;
     }).join(' + ');
     const btns = opts.length
       ? opts.map(o => {
@@ -2373,13 +2991,19 @@ function renderShop() {
     const lockMark = lockCount > 0
       ? `<span class="lock" onclick="event.stopPropagation();unlockMaterial('${g.n}','${g.q}')" title="点击解锁，解锁后可出售">锁${lockCount}</span>`
       : '';
-    return `<span class="chip q-${g.q}${free > 0 ? '' : ' locked'}" ${attr}>${g.n}·${QMAP[g.q].name}<span class="c">×${g.count}</span>${lockMark}</span>`;
+    return `<span class="chip q-${g.q}${free > 0 ? '' : ' locked'}" ${attr}>${materialIconMarkup(g.n)}${g.n}·${QMAP[g.q].name}<span class="c">×${g.count}</span>${lockMark}</span>`;
   }).join(' ') || '<span class="muted">背包空空</span>';
 
   showOverlay(`
     <h2>第 ${G.round} 轮 · 战地补给
       <span class="muted" style="font-size:14px">（<span id="shopTimer">${G.shopLeft}s</span>）</span></h2>
     <div class="sub">可用物资点 <b>${budget}</b>　·　材料不会自动抵扣，需在下方先出售　·　合成时点配方右侧的品质按钮，缺料可按商店价补齐</div>
+    <div class="shop-refresh-row">
+      <span>整店刷新：重抽商品并恢复售出库存；每轮限一次，费用不受商人折扣影响。</span>
+      <button class="btn ${refreshCan ? 'warn' : ''}" ${refreshCan ? '' : 'disabled'} onclick="refreshShop()">
+        ${refreshUsed ? '本轮已刷新' : `刷新整店 · ${refreshCost} 物资点`}
+      </button>
+    </div>
     <div class="shop-grid">
       <div><div class="shop-tag">装备 · 3 件</div>${eqHtml}</div>
       <div><div class="shop-tag">雇佣 · 2 类</div>${sdHtml}</div>
@@ -2738,9 +3362,10 @@ function aiShop(p) {
     let filled = false;
     for (const r of RECIPES) {
       if (craftCheck(p, r)) continue;
-      const q = fillQuote(p, r);
+      const q = fillQuote(p, r, shop);
       if (!q || !q.ok) continue;
       if (p.credit < q.total + 15) continue;
+      if (!consumeShopMaterialStock(shop, q.miss.map(item => ({ ...item, q: q.qu })))) continue;
       if (!payFrom(p, q.total)) continue;
       for (const m of q.miss) {
         for (let i = 0; i < m.lack; i++) p.materials.push({ n: m.name, q: q.qu });
@@ -2809,7 +3434,10 @@ function tournamentStage() {
   const arr = list.slice();
   G.tour.bye = arr.length % 2 === 1 ? arr.pop() : null;
   G.tour.pairs = [];
-  for (let i = 0; i < arr.length; i += 2) G.tour.pairs.push([arr[i], arr[i + 1]]);
+  for (let i = 0; i < arr.length; i += 2) {
+    const a = arr[i], b = arr[i + 1];
+    G.tour.pairs.push(b.isHuman && !a.isHuman ? [b, a] : [a, b]);
+  }
   G.tour.idx = 0;
   G.tour.survivors = G.tour.bye ? [G.tour.bye] : [];
 
@@ -2856,7 +3484,7 @@ function nextTournamentMatch() {
         <div class="sub">决胜场止步第 ${G.tour.stage} 轮，身家 ${playerValue(r.loser)}。剩余对手：${esc(others)}</div>
         <div class="mt center">
           <button class="btn" onclick="spectateTournament()">观战剩余比赛</button>
-          <button class="btn ok" onclick="startGame()">开下一局</button>
+          <button class="btn ok" onclick="returnToLobby()">返回大厅</button>
         </div>`);
       return;
     }
@@ -2879,6 +3507,7 @@ function settle(champion) {
   G.champion = champion;
   const me = G.me;
   const win = !!(champion && me && champion.id === me.id);
+  if (win) recordHumanWin();
 
   const rows = G.players.slice()
     .sort((a, b) => playerValue(b) - playerValue(a))
@@ -2895,7 +3524,7 @@ function settle(champion) {
     <h2 class="${win ? 'result-win' : 'result-lose'} result-big">${win ? '你赢了' : champion ? '本局结束' : '同归于尽'}</h2>
     <div class="sub">${champion ? `${esc(champion.name)} 笑到最后` : '场上已无人生还'}　·　你的身家 ${me ? playerValue(me) : 0}</div>
     <div class="card-grid">${rows}</div>
-    <div class="mt center"><button class="btn ok" onclick="startGame()">开下一局</button></div>`);
+    <div class="mt center"><button class="btn ok" onclick="returnToLobby()">返回大厅</button></div>`);
   render();
 }
 
@@ -2910,7 +3539,12 @@ function bindEvents() {
 
 function init() {
   bindEvents();
-  startGame();
+  loadSprites(() => {
+    if (G.screen === 'lobby' && (G.lobbyTab === 'character' || G.lobbyTab === 'codex')) renderPortal();
+    if (G.me && G.me.mapId != null) queueRender(RENDER_MAP);
+  });
+  G.profile = loadProfile();
+  showMainMenu();
   window.addEventListener('resize', syncMapFxCanvas);
   document.addEventListener('visibilitychange', onVisibilityChange);
   syncMapFxCanvas();

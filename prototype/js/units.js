@@ -100,9 +100,12 @@ function defaultEquipName(slot, qKey, cls) {
   return q.name + TRINKET_NAMES[randInt(0, 2)];
 }
 
+// 传说装备不进商店出售；该估值用于装备回收和身家计算。
+const LEGENDARY_EQUIP_VALUE = 180;
+
 function equipPrice(equip) {
   const q = QMAP[equip.quality];
-  return q.price == null ? 999 : q.price;
+  return q.price == null ? LEGENDARY_EQUIP_VALUE : q.price;
 }
 
 /** 装备加成；传 ownerCls 时按职业契合度打折 */
